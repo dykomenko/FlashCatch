@@ -1,0 +1,11 @@
+---
+package: dev.dykomenko.flashcatch
+name: FlashCatch
+author: dykomenko
+desc: Lightning and flash trigger for Sony A6500 with a Live View JPEG buffer. Experimental, Russian UI.
+homepage: https://github.com/dykomenko/FlashCatch
+cert_sha256: f1bb3939d4ca84756f3d2f87cab8bcfc3c42851b6251d737c8ff9d9295e96c02
+release:
+  type: github
+  user: dykomenko
+  repo: FlashCatch

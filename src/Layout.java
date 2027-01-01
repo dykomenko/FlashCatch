@@ -1,0 +1,49 @@
+package dev.dykomenko.flashcatch;
+abstract class Layout {
+    static final int PANEL=0xee0b1019, W=0xfff3f6ff, MUTED=0xffbbc8dc, ACCENT=0xff78e7cd,
+        AMBER=0xffffc55b, RED=0xffff8871, TRACK=0xff364356;
+    abstract void box(int x,int y,int w,int h,int color);
+    abstract void text(String content,int x,int baseline,int size,int limit,int align,boolean bold,int color);
+    void draw(Run r,long t,String source,String note){
+        Detector d=r.meter;
+        boolean flash=t-d.flashAt<740, recent=d.last>=0 && t-d.last<1000;
+        String state=r.fault!=null?"ОШИБКА":r.exit?"ЗАВЕРШЕНИЕ":r.pending()?"ЗАПИСЬ":!recent?"ОЖИДАНИЕ":
+            flash?"ВСПЫШКА":t<d.lockUntil?"ПАУЗА":!d.ready(t)?"КАЛИБРОВКА":r.armed?"СЪЁМКА":"ПРОБА";
+        int accent=r.fault!=null?RED:r.armed||flash?AMBER:ACCENT;
+        box(0,0,852,54,PANEL);box(0,54,852,3,accent);
+        text("FlashCatch",18,37,29,170,0,true,W);
+        text(state,303,36,23,215,1,true,accent);
+        text(source+"  "+(recent&&d.hz>0?Integer.toString(d.hz):"–")+" Гц",509,36,23,155,1,false,MUTED);
+        text(r.mode==Run.BUFFER?"Серии  "+r.events:"Фото  "+r.count,829,37,26,214,2,true,W);
+        box(0,57,852,40,PANEL);
+        String mode=r.mode==Run.BOTH?"Буфер + фото":r.mode==Run.BUFFER?"Только буфер":"Только фото";
+        text((r.armed?"":"Fn  •  ")+mode,18,85,23,270,0,true,W);
+        if(r.buffered()){
+            text(r.width>0?r.prior+"/8    "+r.width+"×"+r.height:"Запуск LV",428,85,23,265,1,false,MUTED);
+            text(r.cardError?"Ошибка SD":r.saving?"Пишу на SD…":r.saved>0?"SD  •  "+r.saved+" JPEG":"",831,85,23,233,2,true,r.cardError?RED:ACCENT);
+        }
+        if(r.fault!=null || r.exit || flash || r.pending()){
+            box(50,181,752,82,PANEL);
+            text(r.fault!=null?r.fault:r.exit?"Ожидание записи":r.busy?"Снимаю…":r.saving?"Сохраняю буфер…":"Вспышка",426,234,32,716,1,true,accent);
+        }else if(!r.armed && note.length()>0){
+            box(216,308,420,39,PANEL);text(note,426,335,22,400,1,false,AMBER);
+        }
+        box(0,354,852,126,PANEL);
+        text("Яркость  "+(recent?""+Math.round(d.mean):"–"),20,386,23,196,0,false,MUTED);
+        text("Отклик",235,386,23,112,0,false,MUTED);
+        int start=338, span=230, threshold=153;
+        box(start,372,span,10,TRACK);
+        box(start,372,(int)Math.min(span,d.score*threshold),10,accent);
+        box(start+(int)Math.min(span-3,d.peak*threshold),369,3,16,W);
+        box(start+threshold,364,4,26,AMBER);
+        text("Чувств.  "+d.level+" / 10",831,387,25,244,2,true,accent);
+        box(18,405,816,2,TRACK);
+        if(r.fault!=null){
+            text("MENU  •  выход",426,452,27,818,1,true,W);
+        }else{
+            text("Колесо  − / +",18,453,25,222,0,false,MUTED);
+            text(r.exit?"Завершаю…":r.armed?"Центр  •  стоп":"Центр  •  начать",426,453,28,358,1,true,accent);
+            text("MENU  •  выход",831,453,25,223,2,false,MUTED);
+        }
+    }
+}

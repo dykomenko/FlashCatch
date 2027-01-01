@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlashCatch · Проверка спуска</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1019;color:#f4f6ff;font:18px/1.45 system-ui,sans-serif}
+main{width:min(90%,660px);min-height:100svh;margin:auto;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:28px 0}
+header{color:#78e7cd;font-size:15px;letter-spacing:2px;font-weight:700}
+h1{font-size:clamp(34px,6vw,54px);line-height:1.04;margin:22px 0 14px;letter-spacing:-.03em}
+p{margin:10px 0;color:#bdc9dc}strong{color:#fff}button{margin:22px 0 12px;padding:15px 26px;background:#78e7cd;color:#0b1019;border-radius:7px;border:none;font:700 19px system-ui;cursor:pointer}
+small{font-size:15px;color:#a6b1c0}#stage{position:fixed;inset:0;display:grid;align-content:center;justify-items:center;background:#050505;color:#aaa;font-weight:600;line-height:1.02}
+#stage[hidden]{display:none}#number{font:700 min(34vw,62vh)/1 Arial,sans-serif;letter-spacing:-.06em;font-variant-numeric:tabular-nums}#unit{font-size:min(6vw,9vh)}
+#stage.light{background:white;color:black}
+</style>
+<main><header>FLASHCATCH &nbsp; / &nbsp; α6500</header>
+<h1>Проверка спуска</h1>
+<p>Направьте камеру на этот экран. Выберите ручной фокус, одиночную съёмку и экспозицию, при которой цифры на белом фоне будут читаемы.</p>
+<p>В режиме <strong>«Проба»</strong> проверьте, реагирует ли индикатор. Затем нажмите центр колеса на камере, дождитесь <strong>«Съёмка»</strong> и повторите тест.</p>
+<button id="go">Запустить через 4 секунды</button>
+<small>Один переход от чёрного к белому. Нажмите Esc для отмены. Если чувствительны к резкой смене света, пропустите тест.</small>
+<p id="result" aria-live="polite"></p>
+</main>
+<div id="stage" hidden><div id="number"></div><div id="unit"></div></div>
+<script>
+const el=id=>document.getElementById(id);
+let ticket=0, start=0, first=null;
+const stage=el('stage'), num=el('number'), unit=el('unit');
+function stop(done){
+  cancelAnimationFrame(ticket);stage.hidden=true;stage.className='';
+  el('result').textContent=done?'Число на снимке примерно показывает задержку от появления белого фона до экспозиции. Погрешность зависит от частоты экрана, выдержки и считывания матрицы.':'Тест остановлен.';
+}
+function draw(t){
+  if(t-start<4000){
+    num.textContent='';unit.textContent='Ожидание';unit.style.color='#555';
+  }else{
+    if(first===null){first=t;stage.className='light';unit.style.color='';unit.textContent='мс';}
+    const elapsed=Math.round(t-first);
+    if(elapsed>=2000){stop(true);return;}
+    num.style.fontSize=elapsed>=1000?'min(29vw,62vh)':'';
+    num.textContent=String(elapsed).padStart(3,'0');
+  }
+  ticket=requestAnimationFrame(draw);
+}
+el('go').onclick=()=>{
+  if(!stage.hidden)return;
+  first=null;stage.hidden=false;start=performance.now();draw(start);
+};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!stage.hidden)stop(false);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!stage.hidden)stop(false);});
+</script></html>
