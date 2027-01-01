@@ -27,7 +27,8 @@ final class RawCamera implements RawGate.CameraPort {
         return s;
     }
     // Only the explicit UP action can change the camera setting. It never arms the app.
-    String enable(){
+    String enable(){return enable(true);}
+    String enable(boolean raw){
         try{
             Camera.Parameters p=cam.getParameters();
             CameraEx.ParametersModifier m=ex.createParametersModifier(p);
@@ -36,7 +37,7 @@ final class RawCamera implements RawGate.CameraPort {
                 m.setSilentShutterMode(true);
                 cam.setParameters(p);
             }
-            return RawGate.check(this);
+            return RawGate.check(this,raw);
         }catch(Throwable e){return RawGate.UNKNOWN;}
     }
     public void expose(){ex.burstableTakePicture();}

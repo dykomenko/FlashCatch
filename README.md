@@ -6,11 +6,19 @@ Detect sudden increases in brightness and trigger a photo. The optional Live Vie
 
 **Experimental.** Targets Sony ILCE-6500 with PlayMemories Camera Apps. The interface is in Russian. Desktop tests cover the app logic. Camera operation still needs field verification. Try a short test before relying on it.
 
-## RAW β in 0.3.0
+## Shutter and storage in 0.3.1
+
+All modes that trigger a photo require the camera to confirm Silent Shooting before starting and before every exposure. Press **Up** if the UI reports that Silent Shooting is off, then press **Center** to start after confirmation. Buffer-only mode issues no shutter command. FlashCatch adds no sound.
+
+In buffer + photo mode, JPEG buffer writing waits for the full-size photo confirmation. If the preview write fails, the detector remains armed for the next event. In buffer-only mode, three consecutive events without a single saved JPEG stop monitoring. The SD indicator reports the failing operation.
+
+<img src="docs/photo-locked.png" alt="Photo trigger blocked until the camera confirms Silent Shooting" width="70%">
+
+## RAW β
 
 Select single drive and RAW only on the camera. Use Fn to reach **RAW β**. If silent shooting is off, press **Up** to request it. Press **Center** once the camera confirms it. The first three exposures establish the baseline. Each subsequent exposure is metered using a reduced rendering of that frame. FlashCatch requests an ARW file only for a brightness jump. There are gaps between exposures.
 
-The RAW mode requires a fresh positive Silent Shooting status before every shot. EFCS alone is insufficient. A missing, unsupported or disabled status blocks capture. The other photo modes still follow camera settings. Hardware behavior, the native RAW pipeline and ARW output have not been verified on an α6500. See the [Sony Silent Shooting notes](https://helpguide.sony.net/ilc/1640/v1/en/contents/TP0001306070.html).
+The RAW mode requires a fresh positive Silent Shooting status before every shot. EFCS alone is insufficient. A missing, unsupported or disabled status blocks capture. Hardware behavior, the native RAW pipeline and ARW output have not been verified on an α6500. See the [Sony Silent Shooting notes](https://helpguide.sony.net/ilc/1640/v1/en/contents/TP0001306070.html).
 
 <img src="docs/raw-locked.png" alt="RAW locked because silent shooting is off" width="48%">
 <img src="docs/raw.png" alt="RAW exposure and saved ARW count" width="48%">
@@ -26,7 +34,7 @@ Open **Settings → App and plugin sources → Search GitHub** and add `dykomenk
 
 ## На русском
 
-Детектор молний и световых вспышек. В режиме «Проба» нажмите Fn для выбора режима. «Только буфер» сохраняет кадры предпросмотра без спуска. «Буфер + фото» дополнительно запускает обычную съёмку. В новом режиме **RAW β** программа проверяет бесшумный затвор перед каждым кадром. Первые три экспозиции задают фон. При скачке яркости приложение запрашивает запись именно этого кадра в ARW. На корпусе α6500 это ещё предстоит проверить.
+Детектор молний и световых вспышек. В режиме «Проба» нажмите Fn для выбора режима. «Только буфер» сохраняет кадры предпросмотра без спуска. Во всех режимах со спуском нужна подтверждённая бесшумная съёмка. Если она выключена, нажмите ↑ и дождитесь подтверждения. Центр колеса запускает наблюдение. В режиме **RAW β** первые три экспозиции задают фон. При скачке яркости приложение запрашивает запись именно этого кадра в ARW. На корпусе α6500 это ещё предстоит проверить.
 
 В PMCA-RE Reloaded откройте **Параметры → Источники приложений и плагинов → Искать на GitHub**. Выберите `dykomenko/FlashCatch` или введите это имя вручную и нажмите **Добавить источник**. Приложение появится в разделе **Приложения**. Перед основной съёмкой проверьте работу на короткой серии.
 

@@ -13,10 +13,10 @@ final class RawGate {
         boolean supported, silent;
         String drive,format,scene;
         int numerator,denominator;
-        String reason(){
+        String reason(boolean raw){
             if(!supported)return UNSUPPORTED;
             if(!"single".equals(drive))return "Выберите одиночную съёмку";
-            if(!"raw".equals(format))return "Выберите качество RAW без JPEG";
+            if(raw && !"raw".equals(format))return "Выберите качество RAW без JPEG";
             if(!"manual-exposure".equals(scene) && !"shutter-speed".equals(scene)
                 && !"aperture-priority".equals(scene) && !"program-auto".equals(scene))
                 return "Проверьте режим P / A / S / M";
@@ -27,8 +27,19 @@ final class RawGate {
         }
     }
     static String check(CameraPort port){
-        try{return port.read().reason();}
+        return check(port,true);
+    }
+    static String check(CameraPort port,boolean raw){
+        try{return port.read().reason(raw);}
         catch(Throwable e){return UNKNOWN;}
+    }
+    static String photo(CameraPort port,Run r){
+        if(!r.photoMode() || !r.busy || !r.armed || r.exit || r.fault!=null)
+            return "Спуск запрещён";
+        String error=check(port,false);
+        if(error!=null)return error;
+        try{port.expose();return null;}
+        catch(Throwable e){return "Ошибка спуска";}
     }
     static String fire(CameraPort port,Run r,long now){
         if(r.mode!=Run.RAW || !r.armed || r.exit || r.pending() || r.fault!=null)

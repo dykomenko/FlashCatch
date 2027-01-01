@@ -37,7 +37,7 @@ try{
         [IO.File]::WriteAllText($pass,$env:FLASHCATCH_PASS)
         Invoke-BuildTool "$Jdk\bin\keytool.exe" @('-genkeypair','-keystore',$store,'-storetype','PKCS12','-storepass:env','FLASHCATCH_PASS','-alias','flashcatch','-keyalg','RSA','-keysize','2048','-validity','10000','-dname','CN=FlashCatch Local')
     }
-    $out='build\FlashCatch-0.3.0.apk'
+    $out='build\FlashCatch-0.3.1.apk'
     Invoke-BuildTool "$bt\apksigner.bat" @('sign','--ks',$store,'--ks-pass',("file:"+$pass),'--min-sdk-version','10','--v1-signing-enabled','true','--v2-signing-enabled','true','--v3-signing-enabled','false','--v4-signing-enabled','false','--out',$out,"$b\aligned.apk")
     Invoke-BuildTool "$bt\apksigner.bat" @('verify','--min-sdk-version','10','--verbose',$out)
     Invoke-BuildTool "$bt\zipalign.exe" @('-c','4',$out)

@@ -38,10 +38,11 @@ abstract class Layout {
     void draw(Run r,long t,String source,String note){
         if(r.mode==Run.RAW){raw(r,t);return;}
         Detector d=r.meter;
+        boolean locked=r.photoMode() && r.photoBlock!=null;
         boolean flash=t-d.flashAt<740, recent=d.last>=0 && t-d.last<1000;
-        String state=r.fault!=null?"ОШИБКА":r.exit?"ЗАВЕРШЕНИЕ":r.pending()?"ЗАПИСЬ":!recent?"ОЖИДАНИЕ":
+        String state=r.fault!=null?"ОШИБКА":r.exit?"ЗАВЕРШЕНИЕ":r.pending()?"ЗАПИСЬ":locked?"БЛОКИРОВКА":!recent?"ОЖИДАНИЕ":
             flash?"ВСПЫШКА":t<d.lockUntil?"ПАУЗА":!d.ready(t)?"КАЛИБРОВКА":r.armed?"СЪЁМКА":"ПРОБА";
-        int accent=r.fault!=null?RED:r.armed||flash?AMBER:ACCENT;
+        int accent=r.fault!=null || locked?RED:r.armed||flash?AMBER:ACCENT;
         box(0,0,852,54,PANEL);box(0,54,852,3,accent);
         text("FlashCatch",18,37,29,170,0,true,W);
         text(state,303,36,23,215,1,true,accent);
@@ -52,9 +53,17 @@ abstract class Layout {
         text((r.armed?"":"Fn  •  ")+mode,18,85,23,270,0,true,W);
         if(r.buffered()){
             text(r.width>0?r.prior+"/8    "+r.width+"×"+r.height:"Запуск LV",428,85,23,265,1,false,MUTED);
-            text(r.cardError?"Ошибка SD":r.saving?"Пишу на SD…":r.saved>0?"SD  •  "+r.saved+" JPEG":"",831,85,23,233,2,true,r.cardError?RED:ACCENT);
+            text(r.cardError?"SD • "+r.cardNote:r.saving?"Пишу на SD…":r.saved>0?"SD  •  "+r.saved+" JPEG":"",831,85,23,233,2,true,r.cardError?RED:ACCENT);
         }
-        if(r.fault!=null || r.exit || flash || r.pending()){
+        if(r.photoMode()){
+            box(0,97,852,32,PANEL);
+            text(locked?"Спуск заблокирован":"Электронный затвор подтверждён",426,120,20,724,1,true,locked?RED:ACCENT);
+        }
+        if(locked && r.fault==null && !r.exit && !r.pending()){
+            box(46,156,760,126,PANEL);
+            text(r.photoBlock,426,207,31,718,1,true,RED);
+            text(RawGate.OFF.equals(r.photoBlock)?"↑  Включить бесшумную съёмку":"Центр  •  повторить проверку",426,253,25,718,1,false,W);
+        }else if(r.fault!=null || r.exit || flash || r.pending()){
             box(50,181,752,82,PANEL);
             text(r.fault!=null?r.fault:r.exit?"Ожидание записи":r.busy?"Снимаю…":r.saving?"Сохраняю буфер…":"Вспышка",426,234,32,716,1,true,accent);
         }else if(!r.armed && note.length()>0){
@@ -74,7 +83,7 @@ abstract class Layout {
             text("MENU  •  выход",426,452,27,818,1,true,W);
         }else{
             text("Колесо  − / +",18,453,25,222,0,false,MUTED);
-            text(r.exit?"Завершаю…":r.armed?"Центр  •  стоп":"Центр  •  начать",426,453,28,358,1,true,accent);
+            text(r.exit?"Завершаю…":r.armed?"Центр  •  стоп":locked?"Центр  •  проверить":"Центр  •  начать",426,453,28,358,1,true,accent);
             text("MENU  •  выход",831,453,25,223,2,false,MUTED);
         }
     }

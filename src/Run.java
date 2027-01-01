@@ -10,15 +10,21 @@ final class Run {
     String rawBlock=RawGate.UNKNOWN,rawStage="",heat="Темп. —";
     int mode=BOTH, count, events, width, height, prior, saved;
     boolean saving,cardError;
+    String cardNote="",photoBlock=RawGate.UNKNOWN;
+    int failedBuffers;
+    boolean photoMode(){return mode==BOTH || mode==PHOTO;}
+    boolean readyToWrite(){return saving && !busy;}
     boolean buffered(){return mode==BOTH || mode==BUFFER;}
     boolean pending(){return busy || saving;}
     void beginSave(){
         saving=true;cardError=false;saved=0;
         if(mode==BUFFER)busy=false;
     }
-    void endSave(int n){
-        saving=false;saved=n;cardError=n<=0;
-        if(cardError)arm(false);else events++;
+    void endSave(int n){endSave(n,n>0?"":"запись");}
+    void endSave(int n,String error){
+        saving=false;saved=n;cardNote=error;cardError=error.length()>0;
+        if(n>0){events++;failedBuffers=0;}
+        else if(++failedBuffers>=3 && mode==BUFFER)arm(false);
     }
     String last, file, fault;
     long fired;

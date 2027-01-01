@@ -2,7 +2,7 @@
 package: dev.dykomenko.flashcatch
 name: FlashCatch
 author: dykomenko
-desc: Sony A6500 lightning trigger with Live View buffer and experimental silent-only RAW selection. Russian UI.
+desc: Sony A6500 lightning trigger with Live View buffer and experimental RAW selection. Silent Shooting required for photos. Russian UI.
 homepage: https://github.com/dykomenko/FlashCatch
 cert_sha256: f1bb3939d4ca84756f3d2f87cab8bcfc3c42851b6251d737c8ff9d9295e96c02
 release:

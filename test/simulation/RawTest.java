@@ -47,6 +47,29 @@ public class RawTest {
         }
     }
     public static void main(String[] args){
+        for(int mode:new int[]{Run.BOTH,Run.PHOTO}){
+            for(int i=0;i<9;i++){
+                if(i==4)continue; // RAW+JPEG is valid in a regular photo mode
+                RawTest shot=new RawTest();
+                shot.r.mode=mode;shot.r.arm(true);shot.r.busy=true;
+                ok(RawGate.check(shot.camera,false)==null);
+                shot.block(i);
+                ok(RawGate.photo(shot.camera,shot.r)!=null&&shot.ex.shots==0);
+            }
+            RawTest shot=new RawTest();shot.r.mode=mode;shot.r.arm(true);shot.r.busy=true;
+            shot.ex.cam.p.format="jpeg";shot.ex.cam.p.silent=false;
+            ok(RawGate.OFF.equals(RawGate.check(shot.camera,false)));
+            ok(shot.camera.enable(false)==null&&shot.ex.shots==0);
+            ok(RawGate.photo(shot.camera,shot.r)==null&&shot.ex.shots==1);
+            shot.ex.cam.p.silent=false;
+            ok(RawGate.photo(shot.camera,shot.r)!=null&&shot.ex.shots==1);
+            shot.ex.cam.loseWrites=true;
+            ok(RawGate.OFF.equals(shot.camera.enable(false))&&shot.ex.shots==1);
+        }
+        for(int mode:new int[]{Run.BUFFER,Run.RAW}){
+            RawTest shot=new RawTest();shot.r.mode=mode;shot.r.arm(true);shot.r.busy=true;
+            ok(RawGate.photo(shot.camera,shot.r)!=null&&shot.ex.shots==0);
+        }
         for(int i=0;i<10;i++){
             RawTest t=new RawTest();t.block(i);t.session.start();t.stopped(0);
             t=new RawTest();t.session.start();t.session.shutter(0);t.data(20);

@@ -16,7 +16,7 @@ final class History {
     private int next;
     int count;
     History(){ for(int i=0;i<CAP;i++)frames[i]=new Frame(); }
-    void clear(){count=next=0;}
+    void clear(){count=next=written=0;retryable=false;stage="запись";}
     void push(byte[] data,int len,long ms,int w,int h){
         if(len<=0 || len>MAX || len>data.length)throw new IllegalArgumentException();
         if(count>0 && (ms-get(count-1).ms>=1000 || ms<get(count-1).ms))clear();
@@ -34,18 +34,43 @@ final class History {
         for(int i=n-1;i>=3;i--)if(b[i]==-39 && b[i-1]==-1)return i+1;
         return 0;
     }
-    private static void write(File dir,String name,byte[] buf,int size)throws IOException{
-        File part=new File(dir,name+".part"), dest=new File(dir,name);
+    String stage="запись";
+    int written;
+    boolean retryable;
+    String problem(Throwable error){
+        String msg=String.valueOf(error.getMessage()).toLowerCase(Locale.US);
+        if(error instanceof SecurityException || msg.contains("permission") || msg.contains("eacces"))return "нет доступа";
+        if(msg.contains("enospc") || msg.contains("no space"))return "нет места";
+        if(msg.contains("erofs") || msg.contains("read-only"))return "защита";
+        return stage;
+    }
+    // Some PMCA devices expose the card's DCIM folder without Android's mounted flag.
+    static boolean cardVisible(File root,String state){
+        if(root==null || !root.isDirectory())return false;
+        if("mounted".equals(state))return true;
+        if("mounted_ro".equals(state) || "removed".equals(state) || "bad_removal".equals(state)
+             || "shared".equals(state) || "unmountable".equals(state))return false;
+        return new File(root,"DCIM").isDirectory();
+    }
+    private void write(File dir,String name,byte[] buf,int size)throws IOException{
+        boolean csv=name.endsWith(".csv");
+        stage=csv?"таблица":"создание JPEG";
+        File part=new File(dir,csv?"TIMES.TMP":name.substring(0,name.length()-4)+".TMP"), dest=new File(dir,name);
         if(dest.exists() || !part.createNewFile())throw new IOException("name collision");
+        stage=csv?"таблица":"запись JPEG";
         FileOutputStream out=new FileOutputStream(part);
         try{out.write(buf,0,size);}finally{out.close();}
+        stage=csv?"таблица":"имя JPEG";
         if(!part.renameTo(dest))throw new IOException("rename failed");
+        if(!csv)written++;
     }
     // The producer hands off this entire ring while the writer owns it. Save the flash first.
     File save(File root,long wallTime)throws IOException{
+        written=0;retryable=true;stage="папка";
         if(count==0)throw new IOException("empty ring");
         File base=new File(root,"FLASHCATCH");
         if(!base.isDirectory()&&!base.mkdirs()&&!base.isDirectory())throw new IOException("directory");
+        stage="папка серии";
         String prefix=new SimpleDateFormat("yyyyMMdd_HHmmss_SSS",Locale.US).format(new Date(wallTime));
         File dir=null;
         for(int k=0;k<100;k++){
@@ -54,6 +79,7 @@ final class History {
             if(!candidate.exists())break;
         }
         if(dir==null)throw new IOException("event directory");
+        retryable=false;
         Frame trigger=get(count-1);
         write(dir,"FLASH.JPG",trigger.jpg,trigger.length);
         for(int i=count-2;i>=0;i--){

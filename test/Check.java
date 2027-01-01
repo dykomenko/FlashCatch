@@ -54,7 +54,38 @@ public final class Check extends Layout {
         ring.push(expected[1],expected[1].length,2800,80,60);ok(ring.count==1);
         boolean error=false;
         try{ring.save(new File(event,"times.csv"),0);}catch(IOException e){error=true;}
-        ok(error);run.endSave(0);ok(!run.armed && run.cardError && run.events==1);
+        ok(error);run.endSave(0);ok(run.armed && run.cardError && run.events==1);
+        ok("папка".equals(ring.stage)&&ring.written==0);
+        ok("защита".equals(ring.problem(new IOException("EROFS"))));
+        ok("нет места".equals(ring.problem(new IOException("ENOSPC"))));
+        ok("нет доступа".equals(ring.problem(new SecurityException())));
+        ok(!History.cardVisible(null,"mounted"));
+        ok(!History.cardVisible(root,"unknown"));
+        ok(new File(root,"DCIM").mkdir());
+        ok(History.cardVisible(root,"unknown"));
+        ok(!History.cardVisible(root,"removed")&&!History.cardVisible(root,"mounted_ro"));
+        ok(History.cardVisible(root,"mounted"));
+        run.beginSave();run.endSave(0);ok(run.armed);
+        run.beginSave();run.endSave(0);ok(!run.armed);
+        run=new Run();run.arm(true);
+        for(int i=0;i<5;i++){
+            int ts=2000*i;
+            quiet(run,ts);ok(run.input(light(200),ts+1280));
+            run.beginSave();ok(!run.readyToWrite());
+            if(i%2==0){
+                ok(!run.onShutter(0)&&!run.readyToWrite());
+                ok(run.stored("DCIM/"+i+".ARW"));
+            }else{
+                ok(!run.stored("DCIM/"+i+".ARW")&&!run.readyToWrite());
+                ok(run.onShutter(0));
+            }
+            ok(run.readyToWrite()&&run.count==i+1);
+            run.endSave(i==4?9:0);
+            ok(!run.pending()&&run.armed&&run.cardError==(i!=4));
+        }
+        ok(run.events==1&&run.failedBuffers==0);
+        run.beginSave();run.arm(false);run.endSave(0);
+        ok(!run.armed);
         for(int order=0;order<2;order++){
             run=new Run();run.arm(true);quiet(run,0);ok(run.input(light(180),1280));
             run.beginSave();run.close();
@@ -112,8 +143,12 @@ public final class Check extends Layout {
     void render(String dir)throws Exception{
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
         Run r=new Run();quiet(r,0);r.input(light(42),1280);
-        box(0,0,852,480,0xff344658);r.width=640;r.height=424;r.prior=8;draw(r,1280,"LV","Для скорости выберите MF");
+        box(0,0,852,480,0xff344658);r.photoBlock=null;r.width=640;r.height=424;r.prior=8;draw(r,1280,"LV","Для скорости выберите MF");
         ImageIO.write(img,"png",new File(dir,"test.png"));
+        r.photoBlock=RawGate.OFF;
+        box(0,0,852,480,0xff344658);draw(r,1280,"LV","");
+        ImageIO.write(img,"png",new File(dir,"photo-locked.png"));
+        r.photoBlock=null;
         r.arm(true);quiet(r,2000);r.input(light(42),3280);
         box(0,0,852,480,0xff344658);r.mode=Run.BUFFER;r.saved=9;r.events=1;draw(r,3280,"LV","");
         ImageIO.write(img,"png",new File(dir,"armed.png"));

@@ -19,7 +19,8 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
     private CameraEx.AutoPictureReviewControl review;
     private Screen overlay;
     private Live live;
-    private History history;
+    private History history,queued;
+    private long queuedAt;
     private RawSession rawSession;
     private SurfaceHolder output;
     private boolean foreground,surface,opening,video,keep,rawTried;
@@ -110,6 +111,25 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
         return s==rawSession && foreground && surface && ex!=null && run.mode==Run.RAW;
     }
     void repaint(){overlay.invalidate();}
+    private void inspectPhoto(boolean enable){
+        run.photoBlock=RawGate.UNKNOWN;
+        try{
+            RawCamera port=new RawCamera(ex,cam);
+            run.photoBlock=enable?port.enable(false):RawGate.check(port,false);
+        }catch(Throwable e){warn(e);}
+        if(run.photoBlock!=null){run.arm(false);power(false);}
+        repaint();
+    }
+    private void firePhoto(){
+        String error;
+        try{error=RawGate.photo(new RawCamera(ex,cam),run);}
+        catch(Throwable e){warn(e);error=RawGate.UNKNOWN;}
+        if(error!=null){
+            run.photoBlock=error;run.busy=false;run.arm(false);power(false);
+            if("Ошибка спуска".equals(error))run.fail(error);
+            repaint();
+        }
+    }
     private void inspectRaw(boolean enable){
         run.rawBlock=RawGate.UNKNOWN;
         try{
@@ -154,6 +174,7 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
         if(run.mode==Run.RAW){
             source="RAW";run.rawStage="";inspectRaw(false);return;
         }
+        if(run.photoMode())inspectPhoto(false);
         if(!run.buffered()){source="Y";attachHistogram();return;}
         source="LV";
         try{
@@ -172,7 +193,7 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
     private void changeMode(){
         if(ex==null || run.armed || run.pending() || run.exit || run.fault!=null)return;
         int next=(run.mode+1)%4;
-        message="";run.saved=0;run.cardError=false;
+        message="";run.saved=0;run.cardError=false;run.failedBuffers=0;
         if(run.buffered() && next==Run.BUFFER){
             run.mode=next;
             if(history!=null)history.clear();
@@ -191,33 +212,47 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
         history.push(l.bytes,l.length,l.ms,l.width,l.height);
         run.width=l.width;run.height=l.height;run.prior=Math.min(8,history.count);
         if(!run.input(l.hist,l.ms)){l.next();return;}
-        final History batch=history;
-        history=null;run.prior=batch.count-1;run.beginSave();
-        final long wall=System.currentTimeMillis();
-        if(run.mode==Run.BOTH){
-            try{ex.burstableTakePicture();}
-            catch(Throwable e){warn(e);run.fail("Ошибка спуска");finishedOrFailed();}
-        }
-        // Keep the worker paused until the writer AND the camera have finished.
+        queued=history;queuedAt=System.currentTimeMillis();
+        history=null;run.prior=queued.count-1;run.beginSave();
+        if(run.mode==Run.BOTH)firePhoto();
+        writeWhenReady();
+        repaint();
+    }
+    // Never open a preview file while Sony is still writing the full-size shot.
+    private void writeWhenReady(){
+        if(queued==null || !run.readyToWrite())return;
+        final History batch=queued;
+        final long wall=queuedAt;
+        queued=null;
         try{
             new Thread(new Runnable(){
                 public void run(){
-                    boolean ok=false;
-                    try{
-                        if(Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())){
-                            batch.save(Environment.getExternalStorageDirectory(),wall);ok=true;
+                    String error="карта";
+                    for(int attempt=0;attempt<3;attempt++){
+                        if(attempt>0)SystemClock.sleep(250L*attempt);
+                        try{
+                            java.io.File root=Environment.getExternalStorageDirectory();
+                            String state="";
+                            try{state=Environment.getExternalStorageState();}catch(Throwable e){warn(e);}
+                            if(!History.cardVisible(root,state)){
+                                error=Environment.MEDIA_MOUNTED_READ_ONLY.equals(state)?"защита":"нет карты";
+                                continue;
+                            }
+                            batch.save(root,wall);error="";break;
+                        }catch(Throwable e){
+                            warn(e);error=batch.problem(e);
+                            if(!batch.retryable || !(e instanceof java.io.IOException))break;
                         }
-                    }catch(Throwable e){warn(e);}
-                    final int n=ok?batch.count:0;
-                    ui.post(new Runnable(){public void run(){saved(batch,n);}});
+                    }
+                    final String issue=error;
+                    ui.post(new Runnable(){public void run(){saved(batch,issue);}});
                 }
             },"FlashCatch SD").start();
-        }catch(Throwable e){warn(e);saved(batch,0);}
-        overlay.invalidate();
+        }catch(Throwable e){warn(e);saved(batch,"поток");}
     }
-    private void saved(History batch,int n){
-        run.endSave(n);
-        if(run.cardError)power(false);
+    private void saved(History batch,String error){
+        run.endSave(batch.written,error);
+        if(!run.armed)power(false);
         if(run.exit && !run.pending()){finish();return;}
         if(ex==null){openIfReady();return;}
         history=batch;
@@ -281,12 +316,12 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
         }
         // Take the shot on the rising edge, before repainting or touching the filesystem.
         if(run.input(hist,t)){
-            try{ex.burstableTakePicture();}
-            catch(Throwable e){warn(e);run.fail("Ошибка спуска");finishedOrFailed();}
+            firePhoto();
             overlay.invalidate();
         }
     }
     private void rearm(){
+        if(queued!=null){writeWhenReady();return;}
         if(run.pending())return;
         if(run.exit){finish();return;}
         if(video){video=false;try{cam.setPreviewCallback(null);}catch(Throwable e){warn(e);}}
@@ -304,7 +339,7 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
     private void finishedOrFailed(){
-        power(false);overlay.invalidate();if(run.exit && !run.pending())finish();
+        writeWhenReady();power(false);overlay.invalidate();if(run.exit && !run.pending())finish();
     }
     final Runnable tick=new Runnable(){
         public void run(){
@@ -332,13 +367,12 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
         if(run.fault!=null || run.exit || ex==null)return;
         if(run.mode==Run.RAW){toggleRaw();return;}
         if(!run.armed && (run.pending() || run.meter.last<0 || now()-run.meter.last>=1000))return;
-        if(!run.armed){
-            try{
-                if(!"single".equals(ex.createParametersModifier(cam.getParameters()).getDriveMode())){
-                    run.fail("Включите одиночную съёмку");overlay.invalidate();return;
-                }
-            }catch(Throwable e){warn(e);run.fail("Режим спуска недоступен");overlay.invalidate();return;}
+        if(!run.armed && run.photoMode()){
+            boolean blocked=run.photoBlock!=null;
+            inspectPhoto(false);
+            if(blocked || run.photoBlock!=null)return;
         }
+        if(!run.armed)run.failedBuffers=0;
         if(history!=null){history.clear();run.prior=0;}
         waitFrom=now();run.arm(!run.armed);power(run.armed);
         overlay.invalidate();
@@ -358,7 +392,7 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
         try{if(rawTried && cam!=null)cam.setPreviewCallback(null);}catch(Throwable e){warn(e);}
         try{if(cam!=null)cam.stopPreview();}catch(Throwable e){warn(e);}
         try{old.release();}catch(Throwable e){warn(e);}
-        cam=null;review=null;run.busy=false;
+        cam=null;review=null;run.busy=false;writeWhenReady();
     }
     @Override public void onBackPressed(){
         run.close();
@@ -369,9 +403,12 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
         int k=e.getScanCode(),d=0;
         switch(k){
             case ScalarInput.ISV_KEY_UP:
-                if(run.mode!=Run.RAW)return super.onKeyDown(code,e);
+                if(run.mode==Run.BUFFER)return super.onKeyDown(code,e);
                 if(e.getRepeatCount()==0 && rawSession==null && ex!=null && !run.pending()
-                    && foreground && surface && !run.exit && run.fault==null && RawGate.OFF.equals(run.rawBlock))inspectRaw(true);
+                    && foreground && surface && !run.exit && !run.armed && run.fault==null){
+                    if(run.mode==Run.RAW && RawGate.OFF.equals(run.rawBlock))inspectRaw(true);
+                    if(run.photoMode() && RawGate.OFF.equals(run.photoBlock))inspectPhoto(true);
+                }
                 return true;
             case ScalarInput.ISV_KEY_FN:
                 if(e.getRepeatCount()==0)changeMode();return true;
@@ -395,7 +432,7 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
     }
     @Override public boolean onKeyUp(int code,KeyEvent e){
         int k=e.getScanCode();
-        if(k==ScalarInput.ISV_KEY_UP && run.mode==Run.RAW)return true;
+        if(k==ScalarInput.ISV_KEY_UP && run.mode!=Run.BUFFER)return true;
         if(k==ScalarInput.ISV_KEY_FN || k==ScalarInput.ISV_KEY_MENU || k==ScalarInput.ISV_KEY_SK1 || k==ScalarInput.ISV_KEY_ENTER ||
             k==ScalarInput.ISV_KEY_S2 || k==ScalarInput.ISV_KEY_S1_1 || k==ScalarInput.ISV_KEY_S1_2)return true;
         return super.onKeyUp(code,e);
