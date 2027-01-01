@@ -4,7 +4,39 @@ abstract class Layout {
         AMBER=0xffffc55b, RED=0xffff8871, TRACK=0xff364356;
     abstract void box(int x,int y,int w,int h,int color);
     abstract void text(String content,int x,int baseline,int size,int limit,int align,boolean bold,int color);
+    private void raw(Run r,long t){
+        boolean fault=r.fault!=null, lock=r.rawBlock!=null || fault;
+        int accent=lock?RED:r.armed?AMBER:ACCENT;
+        box(0,0,852,54,PANEL);box(0,54,852,3,accent);
+        text("FlashCatch",18,37,29,170,0,true,W);
+        text(fault?"СТОП":lock?"ЗАБЛОКИРОВАНО":r.exit?"ВЫХОД":r.armed||r.busy?r.rawStage:"ГОТОВО",
+            423,36,24,390,1,true,accent);
+        text("ARW  "+r.rawFiles,831,37,26,202,2,true,W);
+        box(0,57,852,42,PANEL);
+        text((r.armed || r.busy?"":"Fn  •  ")+"RAW  β",18,86,24,204,0,true,W);
+        text(lock?"Спуск запрещён":"Электронный затвор",426,86,23,375,1,true,accent);
+        text(r.heat,831,86,22,195,2,false,MUTED);
+        if(lock || (!r.armed && !r.busy)){
+            box(46,156,760,126,PANEL);
+            text(fault?r.fault:lock?r.rawBlock:"Съёмка RAW с отбором по яркости",426,207,31,718,1,true,accent);
+            text(fault?"MENU  •  выход":RawGate.OFF.equals(r.rawBlock)?"↑  Включить бесшумную съёмку":
+                lock?"Центр  •  повторить проверку":"Первые три кадра измеряют фон",426,253,25,718,1,false,W);
+        }else if(t-r.meter.flashAt<900){
+            box(225,183,402,76,PANEL);text("Вспышка",426,233,34,370,1,true,AMBER);
+        }
+        box(0,354,852,126,PANEL);
+        text("Кадры  "+r.rawFrames,18,388,23,181,0,false,W);
+        text("Яркость  "+(r.meter.last<0?"–":""+Math.round(r.meter.mean)),213,388,23,192,0,false,MUTED);
+        text("Цикл  "+(r.rawPeriod>0?r.rawPeriod+" мс":"–"),420,388,23,204,0,false,MUTED);
+        text("Чувств.  "+r.meter.level+"/10",831,388,23,196,2,true,accent);
+        box(18,405,816,2,TRACK);
+        text("Колесо  − / +",18,453,25,216,0,false,MUTED);
+        text(fault?"Спуск запрещён":r.exit||(!r.armed && r.busy)?"Завершаю…":r.armed?"Центр  •  стоп":
+             lock?"Центр  •  проверить":"Центр  •  начать",426,453,27,362,1,true,accent);
+        text("MENU  •  выход",831,453,25,223,2,false,MUTED);
+    }
     void draw(Run r,long t,String source,String note){
+        if(r.mode==Run.RAW){raw(r,t);return;}
         Detector d=r.meter;
         boolean flash=t-d.flashAt<740, recent=d.last>=0 && t-d.last<1000;
         String state=r.fault!=null?"ОШИБКА":r.exit?"ЗАВЕРШЕНИЕ":r.pending()?"ЗАПИСЬ":!recent?"ОЖИДАНИЕ":

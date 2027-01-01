@@ -24,7 +24,9 @@ final class Detector {
     }
     void sensitivity(int v){level=Math.max(1,Math.min(10,v));}
     boolean ready(long t){return last>=0 && t-last<1000 && samples>=5 && t-begin>=LEARN_MS && t>=lockUntil;}
-    boolean sample(short[] bins,long t){
+    boolean sample(short[] bins,long t){return sample(bins,t,false);}
+    boolean sampleRaw(short[] bins,long t){return sample(bins,t,true);}
+    private boolean sample(short[] bins,long t,boolean raw){
         if(bins==null || bins.length<8 || bins.length>4096 || (last>=0 && t<last))return false;
         long total=0,sum=0;
         for(int i=0;i<bins.length;i++){
@@ -40,7 +42,7 @@ final class Detector {
             high+=n*i;remaining-=n;
         }
         double y=sum*scale/total,sky=high*scale/top;
-        if(last<0 || t-last>=1000){
+        if(last<0 || t-last>=(raw?90000:1000)){
             reset();begin=periodStart=t;prev=y;prevSky=sky;
         }else{
             frames++;
@@ -55,9 +57,9 @@ final class Detector {
         double brightLimit=Math.max(12+3*STEP[level],skyNoise*6);
         score=Math.max(0,Math.max(delta/limit,bright/brightLimit));
         peak=Math.max(peak*0.94,score);
-        boolean event=ready(t) && score>=1;
+        boolean event=(raw?samples>=4:ready(t)) && score>=1;
         if(event){
-            lockUntil=t+HOLD_MS;flashAt=t;hits++;
+            lockUntil=raw?t:t+HOLD_MS;flashAt=t;hits++;
         }else if(t>=lockUntil){
             noise=0.92*noise+0.08*Math.min(Math.abs(delta),Math.max(14,noise*4));
             skyNoise=0.92*skyNoise+0.08*Math.min(Math.abs(bright),Math.max(36,skyNoise*4));

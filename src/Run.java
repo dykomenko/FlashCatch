@@ -4,10 +4,13 @@ package dev.dykomenko.flashcatch;
 final class Run {
     final Detector meter=new Detector();
     boolean armed,busy,shutter,exit;
-    static final int BOTH=0, BUFFER=1, PHOTO=2;
+    static final int BOTH=0, BUFFER=1, PHOTO=2, RAW=3;
+    int rawFrames,rawFiles;
+    long rawPeriod;
+    String rawBlock=RawGate.UNKNOWN,rawStage="",heat="Темп. —";
     int mode=BOTH, count, events, width, height, prior, saved;
     boolean saving,cardError;
-    boolean buffered(){return mode!=PHOTO;}
+    boolean buffered(){return mode==BOTH || mode==BUFFER;}
     boolean pending(){return busy || saving;}
     void beginSave(){
         saving=true;cardError=false;saved=0;
@@ -24,7 +27,7 @@ final class Run {
         meter.reset();
     }
     boolean input(short[] hist,long now){
-        if(pending() || exit || fault!=null)return false;
+        if(mode==RAW || pending() || exit || fault!=null)return false;
         if(!meter.sample(hist,now) || !armed)return false;
         fired=now;busy=true;file=null;shutter=false;
         return true;

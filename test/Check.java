@@ -118,6 +118,14 @@ public final class Check extends Layout {
         box(0,0,852,480,0xff344658);r.mode=Run.BUFFER;r.saved=9;r.events=1;draw(r,3280,"LV","");
         ImageIO.write(img,"png",new File(dir,"armed.png"));
         r.input(light(245),3310);draw(r,3310,"Y","");r.fail("Нет данных Live View");draw(r,3340,"Y","");
+        r=new Run();r.mode=Run.RAW;r.rawBlock=RawGate.OFF;
+        box(0,0,852,480,0xff344658);draw(r,4000,"RAW","");
+        ImageIO.write(img,"png",new File(dir,"raw-locked.png"));
+        r.rawBlock=null;r.arm(true);r.rawFrames=14;r.rawFiles=1;r.heat="Темп. норма";
+        r.rawPeriod=2360;r.rawStage="Экспозиция";r.meter.sampleRaw(light(42),4000);
+        box(0,0,852,480,0xff344658);draw(r,4200,"RAW","");
+        ImageIO.write(img,"png",new File(dir,"raw.png"));
+        r.fail(RawGate.UNKNOWN);draw(r,4400,"RAW","");
         img=new BufferedImage(128,128,BufferedImage.TYPE_INT_ARGB);
         g=img.createGraphics();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
         g.setColor(new Color(0xff0b1019));g.fillRoundRect(0,0,128,128,22,22);

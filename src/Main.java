@@ -20,6 +20,7 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
     private Screen overlay;
     private Live live;
     private History history;
+    private RawSession rawSession;
     private SurfaceHolder output;
     private boolean foreground,surface,opening,video,keep,rawTried;
     private long waitFrom, keepAt;
@@ -73,7 +74,12 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
         ex.setShutterListener(new CameraEx.ShutterListener(){
             public void onShutter(final int code,final CameraEx from){
                 ui.post(new Runnable(){public void run(){
-                    if(from!=ex || !run.busy || run.shutter)return;
+                    if(from!=ex)return;
+                    if(run.mode==Run.RAW){
+                        if(rawSession!=null)rawSession.shutter(code);
+                        return;
+                    }
+                    if(!run.busy || run.shutter)return;
                     boolean done=run.onShutter(code);
                     try{ex.cancelTakePicture();}catch(Throwable e){warn(e);}
                     try{if(review!=null)review.cancelAutoPictureReview();}catch(Throwable e){warn(e);}
@@ -88,12 +94,56 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
                 final String path=info==null || info.FileName==null?null:
                     (info.DirectoryName==null?"":info.DirectoryName)+"/"+info.FileName;
                 ui.post(new Runnable(){public void run(){
-                    if(from==ex && run.stored(path))rearm();
+                    if(from!=ex)return;
+                    if(run.mode==Run.RAW){
+                        if(rawSession!=null)rawSession.stored(path);
+                        return;
+                    }
+                    if(run.stored(path))rearm();
                 }});
             }
         });
         try{review=new CameraEx.AutoPictureReviewControl();ex.setAutoPictureReviewControl(review);}
         catch(Throwable e){warn(e);review=null;}
+    }
+    boolean rawActive(RawSession s){
+        return s==rawSession && foreground && surface && ex!=null && run.mode==Run.RAW;
+    }
+    void repaint(){overlay.invalidate();}
+    private void inspectRaw(boolean enable){
+        run.rawBlock=RawGate.UNKNOWN;
+        try{
+            RawCamera port=new RawCamera(ex,cam);
+            run.rawBlock=enable?port.enable():RawGate.check(port);
+        }catch(Throwable e){warn(e);}
+        repaint();
+    }
+    private void toggleRaw(){
+        if(rawSession!=null){rawSession.requestStop();return;}
+        if(run.pending() || !foreground || !surface || run.exit || run.fault!=null)return;
+        boolean blocked=run.rawBlock!=null;
+        inspectRaw(false);
+        if(blocked || run.rawBlock!=null)return;
+        try{
+            rawSession=new RawSession(this,new RawCamera(ex,cam));
+            power(true);rawSession.start();
+        }catch(Throwable e){
+            warn(e);
+            if(rawSession!=null)rawSession.close();
+            rawSession=null;run.fail("Сбой запуска RAW");finishedOrFailed();
+        }
+    }
+    void rawEnded(RawSession s,String error){
+        if(rawSession!=s)return;
+        rawSession=null;power(false);
+        if(error!=null){
+            run.rawBlock=error;run.fail(error);
+        }else if(!run.exit){
+            try{cam.startPreview();inspectRaw(false);}
+            catch(Throwable e){warn(e);run.fail("Нет Live View");}
+        }
+        repaint();
+        if(run.exit)finish();
     }
     private void stopLive(){
         if(live!=null){live.close();live=null;}
@@ -101,6 +151,9 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
     }
     private void startSource(){
         waitFrom=now();run.meter.reset();video=rawTried=false;
+        if(run.mode==Run.RAW){
+            source="RAW";run.rawStage="";inspectRaw(false);return;
+        }
         if(!run.buffered()){source="Y";attachHistogram();return;}
         source="LV";
         try{
@@ -118,7 +171,7 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
     }
     private void changeMode(){
         if(ex==null || run.armed || run.pending() || run.exit || run.fault!=null)return;
-        int next=(run.mode+1)%3;
+        int next=(run.mode+1)%4;
         message="";run.saved=0;run.cardError=false;
         if(run.buffered() && next==Run.BUFFER){
             run.mode=next;
@@ -133,7 +186,7 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
         overlay.invalidate();
     }
     void preview(Live l){
-        if(live!=l || ex==null || !foreground || run.exit || run.pending() || run.fault!=null)return;
+        if(!run.buffered() || live!=l || ex==null || !foreground || run.exit || run.pending() || run.fault!=null)return;
         if(l.ms<waitFrom || now()-l.ms>400){l.next();return;}
         history.push(l.bytes,l.length,l.ms,l.width,l.height);
         run.width=l.width;run.height=l.height;run.prior=Math.min(8,history.count);
@@ -184,7 +237,7 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
         }catch(Throwable e){warn(e);tryVideo();}
     }
     private void tryVideo(){
-        if(run.buffered() || rawTried || cam==null || run.pending())return;
+        if(run.mode!=Run.PHOTO || rawTried || cam==null || run.pending())return;
         rawTried=true;
         try{
             Camera.Parameters p=cam.getParameters();
@@ -220,7 +273,7 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
         }
     }
     private void process(short[] hist,CameraEx from,boolean raw,long t){
-        if(run.buffered() || ex==null || from!=ex || t<waitFrom || !foreground || now()-t>250)return;
+        if(run.mode!=Run.PHOTO || ex==null || from!=ex || t<waitFrom || !foreground || now()-t>250)return;
         if(raw!=video){
             if(raw || run.meter.last>=0 || run.busy)return;
             video=false;source="Y";
@@ -257,6 +310,11 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
         public void run(){
             if(!foreground || ex==null || run.fault!=null)return;
             long t=now();
+            if(run.mode==Run.RAW){
+                if(rawSession!=null && run.busy && t-run.fired>=90000){rawSession.timeout();return;}
+                if(run.armed && t-keepAt>50000)power(true);
+                repaint();ui.postDelayed(this,150);return;
+            }
             if(run.timeout(t)){finishedOrFailed();return;}
             if(!run.pending()){
                 long gap=t-Math.max(waitFrom,run.meter.last);
@@ -272,6 +330,7 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
     };
     void toggle(){
         if(run.fault!=null || run.exit || ex==null)return;
+        if(run.mode==Run.RAW){toggleRaw();return;}
         if(!run.armed && (run.pending() || run.meter.last<0 || now()-run.meter.last>=1000))return;
         if(!run.armed){
             try{
@@ -287,6 +346,7 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
     private void closeCamera(){
         ui.removeCallbacks(tick);power(false);
         getPreferences(0).edit().putInt("level",run.meter.level).commit();
+        if(rawSession!=null){rawSession.close();rawSession=null;}
         run.arm(false);
         stopLive();
         CameraEx old=ex;ex=null;
@@ -301,16 +361,26 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
         cam=null;review=null;run.busy=false;
     }
     @Override public void onBackPressed(){
-        run.close();if(!run.pending())finish();else overlay.invalidate();
+        run.close();
+        if(rawSession!=null){rawSession.requestStop();return;}
+        if(!run.pending())finish();else overlay.invalidate();
     }
     @Override public boolean onKeyDown(int code,KeyEvent e){
         int k=e.getScanCode(),d=0;
         switch(k){
+            case ScalarInput.ISV_KEY_UP:
+                if(run.mode!=Run.RAW)return super.onKeyDown(code,e);
+                if(e.getRepeatCount()==0 && rawSession==null && ex!=null && !run.pending()
+                    && foreground && surface && !run.exit && run.fault==null && RawGate.OFF.equals(run.rawBlock))inspectRaw(true);
+                return true;
             case ScalarInput.ISV_KEY_FN:
                 if(e.getRepeatCount()==0)changeMode();return true;
             case ScalarInput.ISV_KEY_MENU:case ScalarInput.ISV_KEY_SK1:
                 if(e.getRepeatCount()==0)onBackPressed();return true;
-            case ScalarInput.ISV_KEY_ENTER:case ScalarInput.ISV_KEY_S2:
+            case ScalarInput.ISV_KEY_S2:
+                if(run.mode==Run.RAW)return true;
+                if(e.getRepeatCount()==0)toggle();return true;
+            case ScalarInput.ISV_KEY_ENTER:
                 if(e.getRepeatCount()==0)toggle();return true;
             case ScalarInput.ISV_KEY_S1_1:case ScalarInput.ISV_KEY_S1_2:return true;
             case ScalarInput.ISV_KEY_LEFT:case ScalarInput.ISV_DIAL_KURU_COUNTERCW:
@@ -325,6 +395,7 @@ public final class Main extends Activity implements SurfaceHolder.Callback {
     }
     @Override public boolean onKeyUp(int code,KeyEvent e){
         int k=e.getScanCode();
+        if(k==ScalarInput.ISV_KEY_UP && run.mode==Run.RAW)return true;
         if(k==ScalarInput.ISV_KEY_FN || k==ScalarInput.ISV_KEY_MENU || k==ScalarInput.ISV_KEY_SK1 || k==ScalarInput.ISV_KEY_ENTER ||
             k==ScalarInput.ISV_KEY_S2 || k==ScalarInput.ISV_KEY_S1_1 || k==ScalarInput.ISV_KEY_S1_2)return true;
         return super.onKeyUp(code,e);
